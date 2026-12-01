@@ -96,6 +96,9 @@ const waterAtmosphereConfig = {
 };
 const tideAppearance = {
     shorelineFeather: 4,
+    foamHalfWidth: 6,
+    foamOpacity: 0.32,
+    trailingFoamOpacity: 0.12,
     foamSpeed: 0.7
 };
 const moonConfig = {
@@ -2028,42 +2031,10 @@ function updateAndDrawTideWash() {
     drawTideTint(shorelineY + tideReach * 0.35 + sin(phase * 1.2) * 2,
         width * 1.42, tideReach * 0.82 + 22, activeColors.waterLight, 0.67);
 
-    noStroke();
-    fill(activeColors.foam[0], activeColors.foam[1], activeColors.foam[2], 120);
-    beginShape();
-    for (let x = -20; x <= width + 20; x += 12) {
-        const outerFoamY = washFrontY + sin((x * 0.018) + frameCount * 0.045) * 5;
-        curveVertex(x, outerFoamY);
-    }
-    for (let x = width + 20; x >= -20; x -= 12) {
-        const innerFoamY = washFrontY - 14 + sin((x * 0.02) + frameCount * 0.04 + 0.8) * 4;
-        curveVertex(x, innerFoamY);
-    }
-    endShape(CLOSE);
-
-    fill(activeColors.foam[0], activeColors.foam[1], activeColors.foam[2], 150);
-    beginShape();
-    for (let x = -20; x <= width + 20; x += 10) {
-        const crestY = washFrontY + sin((x * 0.024) + frameCount * 0.05) * 4;
-        curveVertex(x, crestY);
-    }
-    for (let x = width + 20; x >= -20; x -= 10) {
-        const undersideY = washFrontY - 8 + sin((x * 0.021) + frameCount * 0.04 + 0.9) * 3;
-        curveVertex(x, undersideY);
-    }
-    endShape(CLOSE);
-
-    fill(activeColors.foam[0], activeColors.foam[1], activeColors.foam[2], 80);
-    beginShape();
-    for (let x = -20; x <= width + 20; x += 14) {
-        const trailingOuterY = washFrontY - 7 + sin((x * 0.02) + frameCount * 0.035 + 1.2) * 2.4;
-        curveVertex(x, trailingOuterY);
-    }
-    for (let x = width + 20; x >= -20; x -= 14) {
-        const trailingInnerY = washFrontY - 14 + sin((x * 0.018) + frameCount * 0.03 + 1.8) * 2;
-        curveVertex(x, trailingInnerY);
-    }
-    endShape(CLOSE);
+    drawLiquidRibbon(washFrontY - 16, tideAppearance.foamHalfWidth * 0.65, 3,
+        phase + 1.4, activeColors.foam, tideAppearance.trailingFoamOpacity);
+    drawLiquidRibbon(washFrontY - 5, tideAppearance.foamHalfWidth, 5,
+        phase, activeColors.foam, tideAppearance.foamOpacity);
 }
 
 function drawTideTint(centerY, tintWidth, tintHeight, color, opacity) {
