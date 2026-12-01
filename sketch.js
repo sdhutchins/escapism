@@ -610,9 +610,13 @@ function setup() {
         });
     }
     
-    const horizonY = height * 0.65;
-    const sandStartY = horizonY + 30;
-    
+    initializeSandGrains();
+}
+
+function initializeSandGrains() {
+    const sandStartY = height * 0.65 + 30;
+    sandGrains = [];
+
     for (let i = 0; i < 200; i++) {
         sandGrains.push({
             x: random(width),
@@ -2470,20 +2474,7 @@ function createRipple(x, y) {
 function windowResized() {
     resizeCanvas(windowWidth, windowHeight);
     initializeNightStars();
-    
-    const horizonY = height * 0.65;
-    const sandStartY = horizonY + 30;
-    sandGrains = [];
-    
-    for (let i = 0; i < 200; i++) {
-        sandGrains.push({
-            x: random(width),
-            y: random(sandStartY, height),
-            size: random(1, 3),
-            brightness: random(-15, 15),
-            opacity: random(100, 200)
-        });
-    }
+    initializeSandGrains();
 
     sandMarks = sandMarks.filter((sandMark) => (
         sandMark.x1 <= width &&
