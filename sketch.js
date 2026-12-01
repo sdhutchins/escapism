@@ -81,6 +81,14 @@ const sunsetConfig = {
     reflectionOpacity: 65,
     skyMidpointRatio: 0.4
 };
+const waterAtmosphereConfig = {
+    waveSpeed: 0.55,
+    secondaryWaveStrength: 0.22,
+    ribbonCount: 5,
+    ribbonOpacity: 0.18,
+    ribbonSpacing: 12,
+    ribbonFeather: [1.7, 1.1, 0.55]
+};
 const moonConfig = {
     x: 120,
     y: 120,
@@ -1860,8 +1868,7 @@ function checkSunClick(mx, my) {
 
 function drawWaves() {
     const horizonY = height * 0.65;
-    const waveTimeScale = 0.02 - 0.008 * getNightBlend();
-    const time = frameCount * waveTimeScale;
+    const time = reducedMotionPreference.matches ? 0 : millis() / 1000;
     const activeColors = getActiveSceneColors();
     const waterLight = activeColors.waterLight;
     const waterMid = activeColors.waterMid;
@@ -1878,33 +1885,55 @@ function drawWaves() {
     drawingContext.fillRect(0, surfaceY, width, height - surfaceY);
     drawingContext.restore();
 
-    noStroke();
-    
-    for (let i = 0; i < 5; i++) {
-        const waveOffset = sin(time + i * 0.5) * (8 + i * 2);
-        const waveSpeed = 1 + i * 0.3;
-        const yPos = horizonY + 20 + i * 15;
-        const waveHeight = 100 - i * 15;
-        const alpha = 200 - i * 30;
-        
-        if (i === 0) {
-            fill(waterLight[0], waterLight[1], waterLight[2], alpha);
-        } else if (i === 1) {
-            fill(waterMid[0], waterMid[1], waterMid[2], alpha);
-        } else {
-            fill(waterDark[0], waterDark[1], waterDark[2], alpha);
-        }
-        
-        beginShape();
-        for (let x = 0; x <= width; x += 5) {
-            const waveY = yPos + sin((x * 0.01) + (time * waveSpeed)) * waveOffset;
-            vertex(x, waveY);
-        }
-        vertex(width, height);
-        vertex(0, height);
-        endShape(CLOSE);
+    // Spread the swells through the exposed ocean, widening them toward the shore.
+    const waterDepth = getOpenWaterBounds(0).shorelineY - surfaceY;
+    if (waterDepth <= 0) return;
+    const { ribbonCount, ribbonOpacity, waveSpeed } = waterAtmosphereConfig;
+    for (let i = 0; i < ribbonCount; i++) {
+        const depth = (i + 1) / (ribbonCount + 1);
+        const centerY = surfaceY + waterDepth * depth;
+        const amplitude = min(lerp(1.5, 7, depth), waterDepth * 0.08);
+        const halfWidth = min(lerp(2, 12, depth), waterDepth * 0.1);
+        const phase = time * waveSpeed * (1 + i * 0.15) + i * 1.7;
+        const isLight = i % 2 === 0;
+        drawLiquidRibbon(centerY, halfWidth, amplitude, phase,
+            isLight ? activeColors.foam : waterDark, ribbonOpacity * (isLight ? 1 : 0.55));
     }
-    
+}
+
+function drawLiquidRibbon(centerY, halfWidth, amplitude, phase, color, opacity) {
+    const { ribbonSpacing, ribbonFeather } = waterAtmosphereConfig;
+    const leftX = -ribbonSpacing;
+    const rightX = Math.ceil(width / ribbonSpacing) * ribbonSpacing + ribbonSpacing;
+
+    // Wider transparent layers soften the moving contour without a per-frame blur filter.
+    drawingContext.save();
+    for (let layer = 0; layer < ribbonFeather.length; layer++) {
+        const ribbonPath = new Path2D();
+        const featherWidth = halfWidth * ribbonFeather[layer];
+        for (let x = leftX; x <= rightX; x += ribbonSpacing) {
+            const y = getLiquidRibbonEdge(x, centerY, featherWidth, amplitude, phase, -1);
+            if (x === leftX) ribbonPath.moveTo(x, y);
+            else ribbonPath.lineTo(x, y);
+        }
+        for (let x = rightX; x >= leftX; x -= ribbonSpacing) {
+            ribbonPath.lineTo(x, getLiquidRibbonEdge(x, centerY, featherWidth, amplitude, phase, 1));
+        }
+        ribbonPath.closePath();
+        const layerOpacity = opacity * (layer + 1) / ribbonFeather.length;
+        drawingContext.fillStyle = `rgba(${color.join(',')}, ${layerOpacity})`;
+        drawingContext.fill(ribbonPath);
+    }
+    drawingContext.restore();
+}
+
+function getLiquidRibbonEdge(x, centerY, halfWidth, amplitude, phase, side) {
+    const swell = sin(x * 0.009 + phase);
+    const undertow = sin(x * 0.021 - phase * 0.6 + 1.7);
+    const ripple = swell + undertow * waterAtmosphereConfig.secondaryWaveStrength;
+    // Vary the width as well as the position so the water stretches and contracts like paint.
+    const stretch = 0.85 + 0.25 * sin(x * 0.008 - phase * 0.5 + 2);
+    return centerY + amplitude * ripple + side * halfWidth * stretch;
 }
 
 function drawSand() {
