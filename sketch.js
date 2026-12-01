@@ -2306,15 +2306,14 @@ function createSandMark(startX, startY, endX, endY) {
     });
 }
 
-function mousePressed(event) {
-    if (event?.target?.closest('.time-dial') || (event && event.button !== 0)) return;
+function handleScenePress(x, y) {
     if (cloudGesture.pointerId !== null) return;
-    const clickedSailboat = checkSailboatClick(mouseX, mouseY);
-    const clickedSun = checkSunClick(mouseX, mouseY);
-    const clickedNightStar = checkNightStarClick(mouseX, mouseY);
-    const clickedCloud = checkCloudClick(mouseX, mouseY);
-    const clickedWater = checkWaterClick(mouseX, mouseY);
-    const clickedSand = checkSandClick(mouseX, mouseY);
+    const clickedSailboat = checkSailboatClick(x, y);
+    const clickedSun = checkSunClick(x, y);
+    const clickedNightStar = checkNightStarClick(x, y);
+    const clickedCloud = checkCloudClick(x, y);
+    const clickedWater = checkWaterClick(x, y);
+    const clickedSand = checkSandClick(x, y);
     
     if (clickedSailboat) {
         sailColorIndex = (sailColorIndex + 1) % sailColors.length;
@@ -2325,16 +2324,12 @@ function mousePressed(event) {
     } else if (clickedCloud) {
         return;
     } else if (clickedWater) {
-        createSharkFin(mouseX, mouseY);
-    } else if (clickedSand) {
-        isDragging = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
+        createSharkFin(x, y);
     } else {
         isDragging = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-        createRipple(mouseX, mouseY);
+        lastMouseX = x;
+        lastMouseY = y;
+        if (!clickedSand) createRipple(x, y);
     }
 }
 
@@ -2353,40 +2348,18 @@ function mouseDragged() {
     }
 }
 
+function mousePressed(event) {
+    if (event?.target?.closest('.time-dial') || (event && event.button !== 0)) return;
+    handleScenePress(mouseX, mouseY);
+}
+
 function mouseReleased() {
     isDragging = false;
 }
 
 function touchStarted(event) {
     if (event?.target?.closest('.time-dial')) return true;
-    if (cloudGesture.pointerId !== null) return false;
-    const clickedSailboat = checkSailboatClick(mouseX, mouseY);
-    const clickedSun = checkSunClick(mouseX, mouseY);
-    const clickedNightStar = checkNightStarClick(mouseX, mouseY);
-    const clickedCloud = checkCloudClick(mouseX, mouseY);
-    const clickedWater = checkWaterClick(mouseX, mouseY);
-    const clickedSand = checkSandClick(mouseX, mouseY);
-    
-    if (clickedSailboat) {
-        sailColorIndex = (sailColorIndex + 1) % sailColors.length;
-    } else if (clickedSun) {
-        cycleSceneMode();
-    } else if (clickedNightStar) {
-        createShootingStar(clickedNightStar);
-    } else if (clickedCloud) {
-        return false;
-    } else if (clickedWater) {
-        createSharkFin(mouseX, mouseY);
-    } else if (clickedSand) {
-        isDragging = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-    } else {
-        isDragging = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-        createRipple(mouseX, mouseY);
-    }
+    handleScenePress(mouseX, mouseY);
     return false;
 }
 
