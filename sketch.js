@@ -95,7 +95,8 @@ const waterAtmosphereConfig = {
     hazeOpacity: 0.14
 };
 const tideAppearance = {
-    shorelineFeather: 4
+    shorelineFeather: 4,
+    foamSpeed: 0.7
 };
 const moonConfig = {
     x: 120,
@@ -2016,30 +2017,16 @@ function updateAndDrawTideWash() {
     const tideReach = getTideReach(tideProgress);
     const washFrontY = shorelineY + tideReach;
     const activeColors = getActiveSceneColors();
-    const waterLight = activeColors.waterLight;
-    const waterMid = activeColors.waterMid;
-
     softenSandMarksForTideWash(washFrontY);
 
-    noStroke();
-    fill(activeColors.wetSand[0], activeColors.wetSand[1], activeColors.wetSand[2], 110);
-    ellipse(width * 0.5, shorelineY + tideReach * 0.58, width * 1.8, tideReach * 1.35 + 28);
-
-    fill(waterMid[0], waterMid[1], waterMid[2], 155);
-    ellipse(
-        width * 0.5,
-        shorelineY + tideReach * 0.48 + sin(frameCount * 0.03) * 3,
-        width * 1.55,
-        tideReach * 1.1 + 34
-    );
-
-    fill(waterLight[0], waterLight[1], waterLight[2], 170);
-    ellipse(
-        width * 0.5,
-        shorelineY + tideReach * 0.35 + sin(frameCount * 0.04) * 2,
-        width * 1.42,
-        tideReach * 0.82 + 22
-    );
+    const time = reducedMotionPreference.matches ? 0 : millis() / 1000;
+    const phase = time * tideAppearance.foamSpeed;
+    drawTideTint(shorelineY + tideReach * 0.58, width * 1.8, tideReach * 1.35 + 28,
+        activeColors.wetSand, 0.43);
+    drawTideTint(shorelineY + tideReach * 0.48 + sin(phase) * 3,
+        width * 1.55, tideReach * 1.1 + 34, activeColors.waterMid, 0.61);
+    drawTideTint(shorelineY + tideReach * 0.35 + sin(phase * 1.2) * 2,
+        width * 1.42, tideReach * 0.82 + 22, activeColors.waterLight, 0.67);
 
     noStroke();
     fill(activeColors.foam[0], activeColors.foam[1], activeColors.foam[2], 120);
@@ -2077,6 +2064,24 @@ function updateAndDrawTideWash() {
         curveVertex(x, trailingInnerY);
     }
     endShape(CLOSE);
+}
+
+function drawTideTint(centerY, tintWidth, tintHeight, color, opacity) {
+    const top = centerY - tintHeight / 2;
+    const bottom = centerY + tintHeight / 2;
+    const gradient = drawingContext.createLinearGradient(0, top, 0, bottom);
+    const transparent = `rgba(${color.join(',')}, 0)`;
+    // Let the wash soak into the sand instead of ending in a solid color boundary.
+    gradient.addColorStop(0, transparent);
+    gradient.addColorStop(0.3, `rgba(${color.join(',')}, ${opacity})`);
+    gradient.addColorStop(0.65, `rgba(${color.join(',')}, ${opacity * 0.75})`);
+    gradient.addColorStop(1, transparent);
+    drawingContext.save();
+    drawingContext.fillStyle = gradient;
+    drawingContext.beginPath();
+    drawingContext.ellipse(width * 0.5, centerY, tintWidth / 2, tintHeight / 2, 0, 0, TWO_PI);
+    drawingContext.fill();
+    drawingContext.restore();
 }
 
 function getTideReach(tideProgress) {
