@@ -18,9 +18,11 @@
 <body>
     <main>
         <div id="canvas-container"></div>
-        <button type="button" id="rain-cloud-control" class="visually-hidden">Make the left cloud rain</button>
+        <button type="button" id="rain-cloud-control" class="visually-hidden" data-cloud-index="0">Make the first cloud rain</button>
         <button type="button" id="cloud-style-control" class="visually-hidden"
-            aria-expanded="false" aria-controls="cloud-style-panel">Cloud style options</button>
+            data-cloud-index="1" aria-expanded="false" aria-controls="cloud-style-panel">Make the second cloud rain and show cloud style options</button>
+        <button type="button" class="visually-hidden" data-cloud-index="2">Make the third cloud rain</button>
+        <button type="button" class="visually-hidden" data-cloud-index="3">Make the fourth cloud rain</button>
         <div id="cloud-style-panel" class="cloud-style-panel" hidden>
             <button type="button" id="cloud-style-toggle" class="cloud-style-switch" role="switch"
                 aria-label="Natural clouds" aria-checked="false">

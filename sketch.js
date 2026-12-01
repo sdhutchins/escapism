@@ -3,12 +3,9 @@ let particles = [];
 let isDragging = false;
 let lastMouseX = 0;
 let lastMouseY = 0;
-let rainDroplets = [];
-let rainActive = false;
-let rainStartTime = 0;
-let rainCloudX = 0;
-let rainCloudY = 0;
+const rainByCloud = new Map();
 const RAIN_DURATION = 5000;
+const MAX_RAIN_DROPLETS_PER_CLOUD = 450;
 let sandGrains = [];
 let sandMarks = [];
 let sharkFins = [];
@@ -129,7 +126,6 @@ const cloudHitContext = document.createElement('canvas').getContext('2d');
 const cloudSprites = [];
 const cloudBlendSprites = [];
 const cloudControlConfig = {
-    rainCloudIndex: 0,
     styleCloudIndex: 1,
     dragTolerance: 10,
     transitionSeconds: 0.16,
@@ -139,7 +135,7 @@ const cloudControlConfig = {
     flipSeconds: 0.48
 };
 const cloudStyleState = { target: 0, blend: 0 };
-// Only the style cloud has a hover hint; keyboard focus remains visible on both features.
+// Only the style cloud has a hover hint; keyboard focus remains visible on every cloud.
 const cloudHintState = {
     pointerInside: false,
     pointerX: 0,
@@ -1124,20 +1120,17 @@ function createShootingStar(star) {
     });
 }
 
-// Cloud input: the left cloud makes rain; the next flips over to reveal its style toggle.
+// Every cloud makes rain; the second also flips over to reveal its style toggle.
 function initializeCloudControls(canvas) {
     cloudControls = {
-        rain: document.getElementById('rain-cloud-control'),
         style: document.getElementById('cloud-style-control'),
         panel: document.getElementById('cloud-style-panel'),
         toggle: document.getElementById('cloud-style-toggle'),
         canvas
     };
     // Native buttons expose the drawn features to keyboard and assistive technology users.
-    for (const [button, index] of [
-        [cloudControls.rain, cloudControlConfig.rainCloudIndex],
-        [cloudControls.style, cloudControlConfig.styleCloudIndex]
-    ]) {
+    for (const button of document.querySelectorAll('[data-cloud-index]')) {
+        const index = Number(button.dataset.cloudIndex);
         button.addEventListener('click', (event) => activateCloudFeature(index, event.detail === 0));
         button.addEventListener('focus', () => { cloudHintState.focusedIndex = index; });
         button.addEventListener('blur', () => { cloudHintState.focusedIndex = null; });
@@ -1198,16 +1191,11 @@ function getCloudPointer(event, canvas) {
     };
 }
 
-function isFeatureCloud(cloud) {
-    return cloud && (cloud.index === cloudControlConfig.rainCloudIndex
-        || cloud.index === cloudControlConfig.styleCloudIndex);
-}
-
 function beginCloudGesture(event, canvas) {
     if (!event.isPrimary || event.button !== 0 || cloudGesture.pointerId !== null) return;
     const point = getCloudPointer(event, canvas);
     const cloud = checkCloudClick(point.x, point.y);
-    if (!isFeatureCloud(cloud) || checkSunClick(point.x, point.y) || checkSailboatClick(point.x, point.y)) return;
+    if (!cloud || checkSunClick(point.x, point.y) || checkSailboatClick(point.x, point.y)) return;
     event.preventDefault();
     if (cloud.index === cloudControlConfig.styleCloudIndex) prepareDialSound();
     // Pointer capture suppresses normal focus changes; leave the previous control without focusing the canvas.
@@ -1243,8 +1231,7 @@ function cancelCloudGesture() {
 }
 
 function activateCloudFeature(index, focusToggle = false) {
-    const cloud = getCloudPositions()[index];
-    if (index === cloudControlConfig.rainCloudIndex) startRain(cloud.x, cloud.y);
+    startRain(index);
     if (index === cloudControlConfig.styleCloudIndex) {
         prepareDialSound();
         playDialTick();
@@ -1429,9 +1416,9 @@ function drawCloudFeatureHints(clouds) {
     if (cloudHintState.amount > 0.01 && cloudFlipState.progress === 0) {
         drawCloudFeatureIcon(clouds[styleIndex], cloudHintState.amount, focused);
     }
-    if (cloudHintState.focusedIndex === cloudControlConfig.rainCloudIndex) {
-        // The rain cloud has no icon; tracing its edge provides a keyboard-only focus indicator.
-        const cloud = clouds[cloudControlConfig.rainCloudIndex];
+    if (cloudHintState.focusedIndex !== null && !focused) {
+        // Rain-only clouds have no icon; tracing their edges provides a keyboard-only focus indicator.
+        const cloud = clouds[cloudHintState.focusedIndex];
         const context = drawingContext;
         context.save();
         context.translate(cloud.x, cloud.y);
@@ -1507,12 +1494,11 @@ function checkCloudClick(mx, my) {
     return null;
 }
 
-function startRain(cloudX, cloudY) {
-    rainActive = true;
-    rainStartTime = millis();
-    rainCloudX = cloudX;
-    rainCloudY = cloudY;
-    rainDroplets = [];
+function startRain(cloudIndex) {
+    // Restart only this cloud's shower without removing droplets already in the air.
+    const rain = rainByCloud.get(cloudIndex) ?? { droplets: [] };
+    rain.endTime = millis() + RAIN_DURATION;
+    rainByCloud.set(cloudIndex, rain);
 }
 
 function getOpenWaterBounds(x) {
@@ -1747,38 +1733,40 @@ function drawFinWaterline(fin, visibility) {
 }
 
 function updateAndDrawRain() {
-    if (rainActive) {
-        const elapsed = millis() - rainStartTime;
-        
-        if (elapsed < RAIN_DURATION) {
-            if (frameCount % 2 === 0) {
-                for (let i = 0; i < 3; i++) {
-                    rainDroplets.push({
-                        x: rainCloudX + random(-60, 60),
-                        y: rainCloudY + 30,
-                        speed: random(3, 6),
-                        length: random(8, 15)
-                    });
-                }
-            }
-        } else {
-            rainActive = false;
-        }
-    }
-    
+    if (rainByCloud.size === 0) return;
+    const clouds = getCloudPositions();
+    const now = millis();
     stroke(173, 216, 230, 200);
     strokeWeight(2);
-    
-    for (let i = rainDroplets.length - 1; i >= 0; i--) {
-        const droplet = rainDroplets[i];
-        droplet.y += droplet.speed;
-        
-        if (droplet.y > height) {
-            rainDroplets.splice(i, 1);
-            continue;
+
+    for (const [cloudIndex, rain] of rainByCloud) {
+        const cloud = clouds[cloudIndex];
+        const isRaining = now < rain.endTime;
+        if (isRaining && frameCount % 2 === 0) {
+            spawnRainDroplets(cloud, rain.droplets);
         }
-        
-        line(droplet.x, droplet.y, droplet.x, droplet.y + droplet.length);
+        for (let i = rain.droplets.length - 1; i >= 0; i--) {
+            const droplet = rain.droplets[i];
+            droplet.y += droplet.speed;
+            if (droplet.y > height) {
+                rain.droplets.splice(i, 1);
+                continue;
+            }
+            line(droplet.x, droplet.y, droplet.x, droplet.y + droplet.length);
+        }
+        if (!isRaining && rain.droplets.length === 0) rainByCloud.delete(cloudIndex);
+    }
+}
+
+function spawnRainDroplets(cloud, droplets) {
+    // Use the drifting cloud's current position and size rather than its original click location.
+    for (let i = 0; i < 3 && droplets.length < MAX_RAIN_DROPLETS_PER_CLOUD; i++) {
+        droplets.push({
+            x: cloud.x + random(-0.6, 0.6) * cloud.size,
+            y: cloud.y + cloud.size * 0.3,
+            speed: random(3, 6),
+            length: random(8, 15)
+        });
     }
 }
 
