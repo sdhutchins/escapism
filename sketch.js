@@ -2333,24 +2333,27 @@ function handleScenePress(x, y) {
     }
 }
 
-function mouseDragged() {
-    if (isDragging) {
-        const distance = dist(mouseX, mouseY, lastMouseX, lastMouseY);
-        if (distance > 8) {
-            if (checkSandClick(mouseX, mouseY) && checkSandClick(lastMouseX, lastMouseY)) {
-                createSandMark(lastMouseX, lastMouseY, mouseX, mouseY);
-            } else {
-                createRipple(mouseX, mouseY);
-            }
-            lastMouseX = mouseX;
-            lastMouseY = mouseY;
+function handleSceneDrag(x, y) {
+    if (!isDragging) return;
+
+    if (dist(x, y, lastMouseX, lastMouseY) > 8) {
+        if (checkSandClick(x, y) && checkSandClick(lastMouseX, lastMouseY)) {
+            createSandMark(lastMouseX, lastMouseY, x, y);
+        } else {
+            createRipple(x, y);
         }
+        lastMouseX = x;
+        lastMouseY = y;
     }
 }
 
 function mousePressed(event) {
     if (event?.target?.closest('.time-dial') || (event && event.button !== 0)) return;
     handleScenePress(mouseX, mouseY);
+}
+
+function mouseDragged() {
+    handleSceneDrag(mouseX, mouseY);
 }
 
 function mouseReleased() {
@@ -2366,18 +2369,7 @@ function touchStarted(event) {
 function touchMoved(event) {
     if (event?.target?.closest('.time-dial')) return true;
     if (cloudGesture.pointerId !== null) return false;
-    if (isDragging) {
-        const distance = dist(mouseX, mouseY, lastMouseX, lastMouseY);
-        if (distance > 8) {
-            if (checkSandClick(mouseX, mouseY) && checkSandClick(lastMouseX, lastMouseY)) {
-                createSandMark(lastMouseX, lastMouseY, mouseX, mouseY);
-            } else {
-                createRipple(mouseX, mouseY);
-            }
-            lastMouseX = mouseX;
-            lastMouseY = mouseY;
-        }
-    }
+    handleSceneDrag(mouseX, mouseY);
     return false;
 }
 
