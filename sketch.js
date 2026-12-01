@@ -980,29 +980,17 @@ function drawBeachScene() {
     const skyHeight = height * lerp(0.6, sunsetConfig.skyMidpointRatio, getSunsetBlend());
     const horizonY = height * 0.65;
     const activeColors = getActiveSceneColors();
-    
     noStroke();
 
-    for (let i = 0; i < 60; i++) {
-        const y1 = map(i, 0, 60, 0, skyHeight);
-        const y2 = map(i + 1, 0, 60, 0, skyHeight);
-        const inter = i / 60;
-        const r = lerp(activeColors.skyTop[0], activeColors.skyMid[0], inter);
-        const g = lerp(activeColors.skyTop[1], activeColors.skyMid[1], inter);
-        const b = lerp(activeColors.skyTop[2], activeColors.skyMid[2], inter);
-        fill(r, g, b);
-        rect(0, y1, width, y2 - y1);
-    }
-
-    for (let i = 0; i < 15; i++) {
-        const y1 = map(i, 0, 15, skyHeight, horizonY);
-        const inter = i / 15;
-        const r = lerp(activeColors.skyMid[0], activeColors.horizon[0], inter);
-        const g = lerp(activeColors.skyMid[1], activeColors.horizon[1], inter);
-        const b = lerp(activeColors.skyMid[2], activeColors.horizon[2], inter);
-        fill(r, g, b);
-        rect(0, y1, width, (horizonY - skyHeight) / 15);
-    }
+    // A continuous gradient avoids seams showing through the translucent clouds.
+    const skyGradient = drawingContext.createLinearGradient(0, 0, 0, horizonY);
+    skyGradient.addColorStop(0, `rgb(${activeColors.skyTop.join(',')})`);
+    skyGradient.addColorStop(skyHeight / horizonY, `rgb(${activeColors.skyMid.join(',')})`);
+    skyGradient.addColorStop(1, `rgb(${activeColors.horizon.join(',')})`);
+    drawingContext.save();
+    drawingContext.fillStyle = skyGradient;
+    drawingContext.fillRect(0, 0, width, horizonY);
+    drawingContext.restore();
 
     if (getNightBlend() > 0) {
         fill(colorPalette.moonGlow[0], colorPalette.moonGlow[1], colorPalette.moonGlow[2], 35 * getNightBlend());
