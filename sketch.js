@@ -6,6 +6,7 @@ let lastMouseY = 0;
 const rainByCloud = new Map();
 const RAIN_DURATION = 5000;
 const MAX_RAIN_DROPLETS_PER_CLOUD = 450;
+const rainDropletSprite = createRainDropletSprite();
 let sandGrains = [];
 let sandMarks = [];
 let sharkFins = [];
@@ -1754,8 +1755,7 @@ function updateAndDrawRain() {
     if (rainByCloud.size === 0) return;
     const clouds = getCloudPositions();
     const now = millis();
-    stroke(173, 216, 230, 200);
-    strokeWeight(2);
+    drawingContext.save();
 
     for (const [cloudIndex, rain] of rainByCloud) {
         const cloud = clouds[cloudIndex];
@@ -1770,10 +1770,13 @@ function updateAndDrawRain() {
                 rain.droplets.splice(i, 1);
                 continue;
             }
-            line(droplet.x, droplet.y, droplet.x, droplet.y + droplet.length);
+            drawingContext.globalAlpha = droplet.opacity;
+            drawingContext.drawImage(rainDropletSprite, droplet.x - droplet.width / 2, droplet.y,
+                droplet.width, droplet.length);
         }
         if (!isRaining && rain.droplets.length === 0) rainByCloud.delete(cloudIndex);
     }
+    drawingContext.restore();
 }
 
 function spawnRainDroplets(cloud, droplets) {
@@ -1783,9 +1786,43 @@ function spawnRainDroplets(cloud, droplets) {
             x: cloud.x + random(-0.6, 0.6) * cloud.size,
             y: cloud.y + cloud.size * 0.3,
             speed: random(3, 6),
-            length: random(8, 15)
+            width: random(3.5, 5.5),
+            length: random(12, 20),
+            opacity: random(0.65, 1)
         });
     }
+}
+
+function createRainDropletSprite() {
+    // Paint the soft gradient once; every falling droplet reuses this tiny sprite.
+    const sprite = document.createElement('canvas');
+    sprite.width = 16;
+    sprite.height = 48;
+    const context = sprite.getContext('2d');
+    const tail = context.createLinearGradient(0, 0, 0, sprite.height);
+    tail.addColorStop(0, 'rgba(173, 216, 230, 0)');
+    tail.addColorStop(0.55, 'rgba(173, 216, 230, 0.32)');
+    tail.addColorStop(0.88, 'rgba(213, 238, 248, 0.6)');
+    tail.addColorStop(1, 'rgba(213, 238, 248, 0)');
+    context.fillStyle = tail;
+    context.beginPath();
+    context.moveTo(8, 0);
+    context.bezierCurveTo(9, 14, 16, 32, 16, 38);
+    context.bezierCurveTo(16, 51, 0, 51, 0, 38);
+    context.bezierCurveTo(0, 32, 7, 14, 8, 0);
+    context.fill();
+
+    const core = context.createLinearGradient(0, 8, 0, 46);
+    core.addColorStop(0, 'rgba(199, 231, 242, 0)');
+    core.addColorStop(1, 'rgba(224, 246, 251, 0.85)');
+    context.fillStyle = core;
+    context.beginPath();
+    context.moveTo(8, 8);
+    context.bezierCurveTo(9, 22, 12, 35, 12, 40);
+    context.bezierCurveTo(12, 46, 4, 46, 4, 40);
+    context.bezierCurveTo(4, 35, 7, 22, 8, 8);
+    context.fill();
+    return sprite;
 }
 
 function getSunsetBlend() {
