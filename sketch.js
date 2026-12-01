@@ -870,10 +870,6 @@ function getSceneMode() {
     return sceneModes[sceneModeIndex];
 }
 
-function isSunsetMode() {
-    return getSceneMode() === 'sunset';
-}
-
 function isNightMode() {
     return getSceneMode() === 'night';
 }
