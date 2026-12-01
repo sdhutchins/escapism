@@ -695,48 +695,28 @@ function tryAutoplayWithFallback() {
     audioState.currentAudio.muted = false;
     audioState.currentAudio.volume = audioState.volume;
 
-    const playPromise = audioState.currentAudio.play();
+    playAudio(() => {
+        audioState.isMuted = true;
+        audioState.currentAudio.muted = true;
+        playAudio();
+    });
+}
 
-    if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-            .then(() => {
-                audioState.isPlaying = true;
-                updateAudioInterface();
-            })
-            .catch(() => {
-                audioState.isMuted = true;
-                audioState.currentAudio.muted = true;
-                playMutedFallback();
-            });
-        return;
-    }
-
-    audioState.isPlaying = true;
+function setPlaybackState(isPlaying) {
+    audioState.isPlaying = isPlaying;
     updateAudioInterface();
 }
 
-function playMutedFallback() {
-    if (!audioState.currentAudio) {
+function playAudio(onFailure = () => setPlaybackState(false)) {
+    const playPromise = audioState.currentAudio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+            .then(() => setPlaybackState(true))
+            .catch(onFailure);
         return;
     }
 
-    const fallbackPromise = audioState.currentAudio.play();
-
-    if (fallbackPromise && typeof fallbackPromise.then === 'function') {
-        fallbackPromise
-            .then(() => {
-                audioState.isPlaying = true;
-                updateAudioInterface();
-            })
-            .catch(() => {
-                audioState.isPlaying = false;
-                updateAudioInterface();
-            });
-        return;
-    }
-
-    audioState.isPlaying = true;
-    updateAudioInterface();
+    setPlaybackState(true);
 }
 
 function unlockAudioOnInteraction() {
@@ -787,23 +767,7 @@ function playCurrentTrack() {
 
     audioState.currentAudio.muted = audioState.isMuted;
     audioState.currentAudio.volume = audioState.volume;
-    const playPromise = audioState.currentAudio.play();
-
-    if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-            .then(() => {
-                audioState.isPlaying = true;
-                updateAudioInterface();
-            })
-            .catch(() => {
-                audioState.isPlaying = false;
-                updateAudioInterface();
-            });
-        return;
-    }
-
-    audioState.isPlaying = true;
-    updateAudioInterface();
+    playAudio();
 }
 
 function togglePlayback() {
@@ -814,8 +778,7 @@ function togglePlayback() {
 
     if (audioState.isPlaying) {
         audioState.currentAudio.pause();
-        audioState.isPlaying = false;
-        updateAudioInterface();
+        setPlaybackState(false);
         return;
     }
 
