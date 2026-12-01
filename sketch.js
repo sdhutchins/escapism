@@ -25,6 +25,11 @@ const TIDE_CYCLE_DURATION = 60000;
 const TIDE_ADVANCE_PORTION = 0.42;
 const TIDE_PEAK_PORTION = 0.18;
 const MAX_SHOOTING_STARS = 6;
+const shootingStarAppearance = {
+    core: [255, 247, 219],
+    maximumTailLength: 240,
+    glowRadiusScale: 2.5
+};
 const sharkFinConfig = {
     size: 26,
     minimumSize: 4,
@@ -1086,31 +1091,71 @@ function updateAndDrawShootingStars() {
         drawShootingStarTail(shootingStar);
 
         noStroke();
-        fill(colorPalette.star[0], colorPalette.star[1], colorPalette.star[2], shootingStar.opacity);
+        const { core } = shootingStarAppearance;
+        fill(core[0], core[1], core[2], shootingStar.opacity);
         circle(shootingStar.x, shootingStar.y, shootingStar.size);
     }
 }
 
 function drawShootingStarTail(shootingStar) {
-    const tailSegments = 7;
-    const tailStartX = shootingStar.x - shootingStar.velocityX * shootingStar.tailLength;
-    const tailStartY = shootingStar.y - shootingStar.velocityY * shootingStar.tailLength;
-    const tailMidX = lerp(tailStartX, shootingStar.x, 0.68);
-    const tailMidY = lerp(tailStartY, shootingStar.y, 0.68);
+    const context = drawingContext;
+    const speed = Math.hypot(shootingStar.velocityX, shootingStar.velocityY);
+    const length = Math.min(speed * shootingStar.tailLength, shootingStarAppearance.maximumTailLength, width * 0.45);
+    const tailWidth = shootingStar.size * 1.6;
+    const glowRadius = shootingStar.size * shootingStarAppearance.glowRadiusScale;
+    const drift = reducedMotionPreference.matches ? 0 : sin(shootingStar.tailLength * 0.06) * tailWidth * 0.35;
 
-    strokeCap(ROUND);
+    context.save();
+    context.translate(shootingStar.x, shootingStar.y);
+    context.rotate(Math.atan2(shootingStar.velocityY, shootingStar.velocityX));
+    context.globalAlpha *= shootingStar.opacity / 255;
 
-    stroke(colorPalette.star[0], colorPalette.star[1], colorPalette.star[2], shootingStar.opacity * 0.16);
-    strokeWeight(shootingStar.size * 0.5);
-    line(tailStartX, tailStartY, shootingStar.x, shootingStar.y);
+    // A cool, feathered outer plume gradually warms toward the glowing head.
+    const plume = context.createLinearGradient(-length, 0, 0, 0);
+    plume.addColorStop(0, 'rgba(157, 199, 255, 0)');
+    plume.addColorStop(0.3, 'rgba(157, 199, 255, 0.12)');
+    plume.addColorStop(0.75, 'rgba(192, 224, 255, 0.32)');
+    plume.addColorStop(1, 'rgba(255, 229, 182, 0.56)');
+    context.fillStyle = plume;
+    context.beginPath();
+    context.moveTo(0, -tailWidth * 0.35);
+    context.bezierCurveTo(-length * 0.2, -tailWidth, -length * 0.66, -tailWidth * 0.4, -length, drift);
+    context.bezierCurveTo(-length * 0.66, tailWidth * 0.6, -length * 0.2, tailWidth, 0, tailWidth * 0.35);
+    context.closePath();
+    context.fill();
 
-    stroke(colorPalette.star[0], colorPalette.star[1], colorPalette.star[2], shootingStar.opacity * 0.5);
-    strokeWeight(shootingStar.size * 0.34);
-    line(tailMidX, tailMidY, shootingStar.x, shootingStar.y);
+    // Narrow wisps suggest flowing starlight without a separate particle system.
+    context.strokeStyle = plume;
+    context.lineCap = 'round';
+    context.lineWidth = shootingStar.size * 0.3;
+    for (const side of [-1, 1]) {
+        context.beginPath();
+        context.moveTo(0, side * tailWidth * 0.35);
+        context.bezierCurveTo(-length * 0.3, side * tailWidth * 1.15,
+            -length * 0.55, side * tailWidth * 0.3 + drift, -length * 0.92, drift);
+        context.stroke();
+    }
 
-    noStroke();
-    fill(colorPalette.star[0], colorPalette.star[1], colorPalette.star[2], shootingStar.opacity * 0.25);
-    circle(shootingStar.x, shootingStar.y, shootingStar.size * 2.1);
+    const core = context.createLinearGradient(-length, 0, 0, 0);
+    core.addColorStop(0, 'rgba(206, 232, 255, 0)');
+    core.addColorStop(0.55, 'rgba(206, 232, 255, 0.22)');
+    core.addColorStop(0.85, 'rgba(255, 237, 201, 0.72)');
+    core.addColorStop(1, 'rgba(255, 247, 219, 0.95)');
+    context.fillStyle = core;
+    context.beginPath();
+    context.moveTo(0, -tailWidth * 0.27);
+    context.quadraticCurveTo(-length * 0.42, -tailWidth * 0.3, -length, drift);
+    context.quadraticCurveTo(-length * 0.42, tailWidth * 0.3, 0, tailWidth * 0.27);
+    context.closePath();
+    context.fill();
+
+    const glow = context.createRadialGradient(0, 0, shootingStar.size * 0.35, 0, 0, glowRadius);
+    glow.addColorStop(0, 'rgba(255, 239, 196, 0.8)');
+    glow.addColorStop(0.4, 'rgba(207, 226, 255, 0.28)');
+    glow.addColorStop(1, 'rgba(207, 226, 255, 0)');
+    context.fillStyle = glow;
+    context.fillRect(-glowRadius, -glowRadius, glowRadius * 2, glowRadius * 2);
+    context.restore();
 }
 
 function checkNightStarClick(mx, my) {
