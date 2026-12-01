@@ -87,7 +87,9 @@ const waterAtmosphereConfig = {
     ribbonCount: 5,
     ribbonOpacity: 0.18,
     ribbonSpacing: 12,
-    ribbonFeather: [1.7, 1.1, 0.55]
+    ribbonFeather: [1.7, 1.1, 0.55],
+    hazeHeightRatio: 0.055,
+    hazeOpacity: 0.14
 };
 const moonConfig = {
     x: 120,
@@ -837,6 +839,7 @@ function draw() {
     drawSun();
     drawClouds();
     drawWaves();
+    drawHorizonHaze();
     drawSunsetReflection();
     drawSailboat();
     updateAndDrawSharkFins();
@@ -1934,6 +1937,23 @@ function getLiquidRibbonEdge(x, centerY, halfWidth, amplitude, phase, side) {
     // Vary the width as well as the position so the water stretches and contracts like paint.
     const stretch = 0.85 + 0.25 * sin(x * 0.008 - phase * 0.5 + 2);
     return centerY + amplitude * ripple + side * halfWidth * stretch;
+}
+
+function drawHorizonHaze() {
+    const surfaceY = height * 0.65 - sunsetConfig.horizonOffset;
+    const hazeHalfHeight = height * waterAtmosphereConfig.hazeHeightRatio;
+    const { horizon } = getActiveSceneColors();
+    const haze = drawingContext.createLinearGradient(0, surfaceY - hazeHalfHeight,
+        0, surfaceY + hazeHalfHeight);
+
+    // Borrow the sky's current tint so the distant water shares its light at every mood.
+    haze.addColorStop(0, `rgba(${horizon.join(',')}, 0)`);
+    haze.addColorStop(0.5, `rgba(${horizon.join(',')}, ${waterAtmosphereConfig.hazeOpacity})`);
+    haze.addColorStop(1, `rgba(${horizon.join(',')}, 0)`);
+    drawingContext.save();
+    drawingContext.fillStyle = haze;
+    drawingContext.fillRect(0, surfaceY - hazeHalfHeight, width, hazeHalfHeight * 2);
+    drawingContext.restore();
 }
 
 function drawSand() {
