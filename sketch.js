@@ -6,6 +6,13 @@ let lastMouseY = 0;
 const rainByCloud = new Map();
 const RAIN_DURATION = 5000;
 const MAX_RAIN_DROPLETS_PER_CLOUD = 450;
+const rainAppearance = {
+    spawnInterval: 1 / 30,
+    minimumSpeed: 110,
+    maximumSpeed: 210,
+    driftSpeed: 8,
+    driftVariation: 3
+};
 const rainDropletSprite = createRainDropletSprite();
 let sandGrains = [];
 let sandMarks = [];
@@ -1499,7 +1506,7 @@ function checkCloudClick(mx, my) {
 
 function startRain(cloudIndex) {
     // Restart only this cloud's shower without removing droplets already in the air.
-    const rain = rainByCloud.get(cloudIndex) ?? { droplets: [] };
+    const rain = rainByCloud.get(cloudIndex) ?? { droplets: [], spawnElapsed: 0 };
     rain.endTime = millis() + RAIN_DURATION;
     rainByCloud.set(cloudIndex, rain);
 }
@@ -1755,17 +1762,26 @@ function updateAndDrawRain() {
     if (rainByCloud.size === 0) return;
     const clouds = getCloudPositions();
     const now = millis();
+    const elapsedSeconds = Math.min(deltaTime / 1000, 0.05);
     drawingContext.save();
 
     for (const [cloudIndex, rain] of rainByCloud) {
         const cloud = clouds[cloudIndex];
         const isRaining = now < rain.endTime;
-        if (isRaining && frameCount % 2 === 0) {
-            spawnRainDroplets(cloud, rain.droplets);
+        if (isRaining) {
+            rain.spawnElapsed += elapsedSeconds;
+            while (rain.spawnElapsed >= rainAppearance.spawnInterval) {
+                spawnRainDroplets(cloud, rain.droplets);
+                rain.spawnElapsed -= rainAppearance.spawnInterval;
+            }
         }
         for (let i = rain.droplets.length - 1; i >= 0; i--) {
             const droplet = rain.droplets[i];
-            droplet.y += droplet.speed;
+            droplet.age += elapsedSeconds;
+            droplet.y += droplet.speed * elapsedSeconds;
+            const sway = reducedMotionPreference.matches ? 0
+                : sin(droplet.age * 1.6 + droplet.phase) * rainAppearance.driftVariation;
+            droplet.x += (rainAppearance.driftSpeed + sway) * elapsedSeconds;
             if (droplet.y > height) {
                 rain.droplets.splice(i, 1);
                 continue;
@@ -1785,10 +1801,12 @@ function spawnRainDroplets(cloud, droplets) {
         droplets.push({
             x: cloud.x + random(-0.6, 0.6) * cloud.size,
             y: cloud.y + cloud.size * 0.3,
-            speed: random(3, 6),
+            speed: random(rainAppearance.minimumSpeed, rainAppearance.maximumSpeed),
             width: random(3.5, 5.5),
             length: random(12, 20),
-            opacity: random(0.65, 1)
+            opacity: random(0.65, 1),
+            age: 0,
+            phase: random(TWO_PI)
         });
     }
 }
