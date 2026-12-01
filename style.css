@@ -34,6 +34,10 @@ main {
     touch-action: none;
 }
 
+#canvas-container canvas.has-curiosity-cursor {
+    cursor: none;
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;

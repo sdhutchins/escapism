@@ -147,6 +147,24 @@ const cloudGesture = {
     ignoreTouchEnd: false
 };
 let cloudStyleControl = null;
+const curiosityCursorConfig = {
+    radius: 7,
+    pulseRadius: 1.5,
+    pulseMilliseconds: 2000,
+    dotRadius: 1.5,
+    ringWidth: 1.4,
+    haloWidth: 3.2,
+    minimumOpacity: 0.8,
+    maximumOpacity: 0.96,
+    color: '#396568',
+    haloColor: '#faf5e4'
+};
+const curiosityCursorState = {
+    canvas: null,
+    position: null,
+    active: false,
+    startedAt: 0
+};
 // State: the requested mood, its visible position, and one captured gesture.
 const timeDialState = {
     target: 0,
@@ -519,6 +537,7 @@ function setup() {
     canvas.parent('canvas-container');
     canvas.attribute('aria-label', 'Interactive beach.');
     initializeCloudControls(canvas.elt);
+    initializeCuriosityCursor(canvas.elt);
     
     colorMode(RGB, 255);
     initializeCloudSprites();
@@ -818,6 +837,7 @@ function draw() {
     updateAndDrawParticles();
     updateAndDrawRipples();
     drawSandTexture();
+    updateAndDrawCuriosityCursor();
 }
 
 function getSceneMode() {
@@ -1135,7 +1155,7 @@ function initializeCloudControls(canvas) {
     }
 }
 
-function getCloudPointer(event, canvas) {
+function getCanvasPointer(event, canvas) {
     const bounds = canvas.getBoundingClientRect();
     return {
         x: (event.clientX - bounds.left) * width / bounds.width,
@@ -1143,9 +1163,84 @@ function getCloudPointer(event, canvas) {
     };
 }
 
+function initializeCuriosityCursor(canvas) {
+    curiosityCursorState.canvas = canvas;
+    for (const eventName of ['pointerenter', 'pointermove', 'pointerdown']) {
+        canvas.addEventListener(eventName, trackCuriosityPointer);
+    }
+    canvas.addEventListener('pointerleave', clearCuriosityPointer);
+    canvas.addEventListener('pointercancel', clearCuriosityPointer);
+    window.addEventListener('blur', clearCuriosityPointer);
+    window.addEventListener('resize', clearCuriosityPointer);
+}
+
+function trackCuriosityPointer(event) {
+    const canvas = curiosityCursorState.canvas;
+    // Touch has no hover, and pointer capture should not hide the cursor over the music player or dial.
+    if (event.pointerType !== 'mouse' || document.elementFromPoint(event.clientX, event.clientY) !== canvas) {
+        clearCuriosityPointer();
+        return;
+    }
+    curiosityCursorState.position = getCanvasPointer(event, canvas);
+}
+
+function clearCuriosityPointer() {
+    curiosityCursorState.position = null;
+    setCuriosityCursorActive(false);
+}
+
+function setCuriosityCursorActive(active) {
+    if (curiosityCursorState.active === active) return;
+    curiosityCursorState.active = active;
+    curiosityCursorState.startedAt = millis();
+    curiosityCursorState.canvas.classList.toggle('has-curiosity-cursor', active);
+}
+
+function isInteractiveScenePoint(x, y) {
+    return Boolean(checkSandClick(x, y) || checkWaterClick(x, y) || checkSailboatClick(x, y)
+        || checkSunClick(x, y) || checkCloudClick(x, y) || checkNightStarClick(x, y));
+}
+
+function updateAndDrawCuriosityCursor() {
+    const position = curiosityCursorState.position;
+    // Recheck the current scene every frame because clouds and other targets drift under a stationary mouse.
+    const active = position !== null && isInteractiveScenePoint(position.x, position.y);
+    setCuriosityCursorActive(active);
+    if (!active) return;
+    drawCuriosityCursor(position);
+}
+
+function drawCuriosityCursor(position) {
+    const config = curiosityCursorConfig;
+    const elapsed = millis() - curiosityCursorState.startedAt;
+    const pulse = reducedMotionPreference.matches ? 0
+        : (1 - Math.cos(elapsed * Math.PI * 2 / config.pulseMilliseconds)) * 0.5;
+    const radius = config.radius + pulse * config.pulseRadius;
+    const context = drawingContext;
+    context.save();
+    context.globalAlpha = lerp(config.minimumOpacity, config.maximumOpacity, pulse);
+    // A pale rim around the teal ring keeps the cursor legible against every sky and shoreline palette.
+    context.beginPath();
+    context.arc(position.x, position.y, radius, 0, Math.PI * 2);
+    context.strokeStyle = config.haloColor;
+    context.lineWidth = config.haloWidth;
+    context.stroke();
+    context.strokeStyle = config.color;
+    context.lineWidth = config.ringWidth;
+    context.stroke();
+    context.beginPath();
+    context.arc(position.x, position.y, config.dotRadius, 0, Math.PI * 2);
+    context.fillStyle = config.color;
+    context.fill();
+    context.strokeStyle = config.haloColor;
+    context.lineWidth = 1;
+    context.stroke();
+    context.restore();
+}
+
 function beginCloudGesture(event, canvas) {
     if (!event.isPrimary || event.button !== 0 || cloudGesture.pointerId !== null) return;
-    const point = getCloudPointer(event, canvas);
+    const point = getCanvasPointer(event, canvas);
     const cloud = checkCloudClick(point.x, point.y);
     if (!cloud || checkSunClick(point.x, point.y) || checkSailboatClick(point.x, point.y)) return;
     event.preventDefault();
@@ -1178,7 +1273,7 @@ function updateCloudGesture(event) {
 function finishCloudGesture(event) {
     if (event.pointerId !== cloudGesture.pointerId) return;
     const cloud = cloudGesture.cloud;
-    const point = getCloudPointer(event, event.currentTarget);
+    const point = getCanvasPointer(event, event.currentTarget);
     const releasedCloud = checkCloudClick(point.x, point.y);
     const shouldActivate = !cloudGesture.cancelled && !cloudGesture.held && releasedCloud?.index === cloud.index;
     cloudGesture.ignoreTouchEnd = event.pointerType !== 'mouse';
