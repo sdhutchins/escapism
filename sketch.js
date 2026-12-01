@@ -81,6 +81,11 @@ const sunsetConfig = {
     reflectionOpacity: 65,
     skyMidpointRatio: 0.4
 };
+const sailboatAppearance = {
+    width: 94,
+    height: 51,
+    horizonInset: 10
+};
 const waterAtmosphereConfig = {
     waveSpeed: 0.55,
     secondaryWaveStrength: 0.22,
@@ -1517,16 +1522,16 @@ function checkSandClick(mx, my) {
 }
 
 function getSailboatState() {
-    const horizonY = height * 0.65;
+    const surfaceY = height * 0.65 - sunsetConfig.horizonOffset;
     const driftX = sin(frameCount * 0.0035) * width * 0.028;
     const boatX = width * 0.74 + driftX;
-    const boatY = horizonY - 2 + sin(frameCount * 0.02) * 0.8;
+    const boatY = surfaceY + sailboatAppearance.horizonInset + sin(frameCount * 0.02) * 0.8;
 
     return {
         x: boatX,
         y: boatY,
-        width: 86,
-        height: 46
+        width: sailboatAppearance.width,
+        height: sailboatAppearance.height
     };
 }
 
