@@ -148,16 +148,18 @@ const cloudGesture = {
 };
 let cloudStyleControl = null;
 const curiosityCursorConfig = {
-    radius: 7,
-    pulseRadius: 1.5,
+    radius: 7.5,
+    pulseRadius: 0.9,
     pulseMilliseconds: 2000,
-    dotRadius: 1.5,
-    ringWidth: 1.4,
-    haloWidth: 3.2,
-    minimumOpacity: 0.8,
-    maximumOpacity: 0.96,
-    color: '#396568',
-    haloColor: '#faf5e4'
+    feather: 2.6,
+    dotRadius: 2.5,
+    minimumOpacity: 0.76,
+    maximumOpacity: 0.88,
+    palette: {
+        day: { shade: [64, 118, 118], light: [224, 249, 230] },
+        sunset: { shade: [130, 101, 88], light: [255, 232, 193] },
+        night: { shade: [88, 141, 156], light: [225, 240, 246] }
+    }
 };
 const curiosityCursorState = {
     canvas: null,
@@ -1216,26 +1218,44 @@ function drawCuriosityCursor(position) {
     const pulse = reducedMotionPreference.matches ? 0
         : (1 - Math.cos(elapsed * Math.PI * 2 / config.pulseMilliseconds)) * 0.5;
     const radius = config.radius + pulse * config.pulseRadius;
+    const { shade, light } = getCuriosityCursorColors();
     const context = drawingContext;
+    const { x, y } = position;
+    const outerRadius = radius + config.feather;
+    const rgba = (color, opacity) => `rgba(${color.join(',')}, ${opacity})`;
     context.save();
     context.globalAlpha = lerp(config.minimumOpacity, config.maximumOpacity, pulse);
-    // A pale rim around the teal ring keeps the cursor legible against every sky and shoreline palette.
-    context.beginPath();
-    context.arc(position.x, position.y, radius, 0, Math.PI * 2);
-    context.strokeStyle = config.haloColor;
-    context.lineWidth = config.haloWidth;
-    context.stroke();
-    context.strokeStyle = config.color;
-    context.lineWidth = config.ringWidth;
-    context.stroke();
-    context.beginPath();
-    context.arc(position.x, position.y, config.dotRadius, 0, Math.PI * 2);
-    context.fillStyle = config.color;
-    context.fill();
-    context.strokeStyle = config.haloColor;
-    context.lineWidth = 1;
-    context.stroke();
+
+    // Feather both edges like a small water ripple; the shaded inner edge and pale crest provide contrast.
+    const ripple = context.createRadialGradient(x, y, radius - config.feather, x, y, outerRadius);
+    ripple.addColorStop(0, rgba(shade, 0));
+    ripple.addColorStop(0.35, rgba(shade, 0.72));
+    ripple.addColorStop(0.56, rgba(light, 0.92));
+    ripple.addColorStop(0.8, rgba(light, 0.25));
+    ripple.addColorStop(1, rgba(light, 0));
+    context.fillStyle = ripple;
+    context.fillRect(x - outerRadius, y - outerRadius, outerRadius * 2, outerRadius * 2);
+
+    const dot = context.createRadialGradient(x, y, 0, x, y, config.dotRadius);
+    dot.addColorStop(0, rgba(shade, 0.78));
+    dot.addColorStop(0.45, rgba(shade, 0.65));
+    dot.addColorStop(0.75, rgba(light, 0.42));
+    dot.addColorStop(1, rgba(light, 0));
+    context.fillStyle = dot;
+    context.fillRect(x - config.dotRadius, y - config.dotRadius, config.dotRadius * 2, config.dotRadius * 2);
     context.restore();
+}
+
+function getCuriosityCursorColors() {
+    const { day, sunset, night } = curiosityCursorConfig.palette;
+    const sunsetWeight = getSunsetBlend();
+    const nightWeight = getNightBlend();
+    const dayWeight = 1 - sunsetWeight - nightWeight;
+    // Follow the visible scene transition rather than jumping to a new color at each dial stop.
+    const blend = (key) => day[key].map((channel, index) => Math.round(
+        channel * dayWeight + sunset[key][index] * sunsetWeight + night[key][index] * nightWeight
+    ));
+    return { shade: blend('shade'), light: blend('light') };
 }
 
 function beginCloudGesture(event, canvas) {
