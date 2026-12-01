@@ -294,50 +294,64 @@ const audioState = {
 let audioElements = null;
 
 const colorPalette = {
+    particle: [255, 255, 255],
+    moonGlow: [198, 219, 255],
+    star: [244, 247, 255]
+};
+
+const daySceneColors = {
     skyTop: [39, 169, 223],
     skyMid: [100, 195, 236],
     horizon: [164, 221, 249],
-    sandTop: [240, 230, 213],
-    sandBottom: [235, 228, 215],
+    cloud: colorPalette.particle,
     waterLight: [145, 215, 225],
     waterMid: [121, 195, 208],
     waterDark: [97, 175, 191],
-    sun: [255, 200, 100],
-    sunRays: [255, 180, 80],
-    particle: [255, 255, 255],
-    sunsetTop: [219, 172, 150],
-    sunsetBottom: [249, 157, 130],
-    sunsetHorizon: [255, 139, 66],
-    sunsetSun: [255, 234, 166],
-    sunsetSunRays: [233, 96, 52],
-    sunsetCloud: [223, 187, 163],
-    sunsetWaterLight: [153, 163, 166],
-    sunsetWaterMid: [129, 145, 153],
-    sunsetWaterDark: [106, 126, 140],
-    sunsetSandTop: [202, 181, 158],
-    sunsetSandBottom: [189, 170, 151],
-    sunsetWetSand: [196, 165, 139],
-    sunsetFoam: [200, 206, 205],
-    nightTop: [17, 34, 74],
-    nightMid: [35, 57, 103],
-    nightHorizon: [84, 110, 153],
-    nightCloud: [138, 155, 190],
-    nightWaterLight: [72, 115, 155],
-    nightWaterMid: [51, 87, 127],
-    nightWaterDark: [31, 56, 92],
-    nightSandTop: [180, 179, 191],
-    nightSandBottom: [150, 152, 170],
-    moon: [248, 243, 223],
-    moonGlow: [198, 219, 255],
-    star: [244, 247, 255],
-    foam: [210, 231, 238],
-    nightFoam: [181, 205, 226],
+    sandTop: [240, 230, 213],
+    sandBottom: [235, 228, 215],
     wetSand: [214, 201, 183],
-    nightWetSand: [122, 127, 146],
+    foam: [210, 231, 238],
+    sunBody: [255, 200, 100],
+    sunRays: [255, 180, 80],
     boatHull: [122, 98, 83],
-    boatMast: [153, 140, 126],
-    nightBoatHull: [79, 79, 101],
-    nightBoatMast: [122, 126, 155]
+    boatMast: [153, 140, 126]
+};
+
+const sceneColorsByMode = {
+    day: daySceneColors,
+    sunset: {
+        ...daySceneColors,
+        skyTop: [219, 172, 150],
+        skyMid: [249, 157, 130],
+        horizon: [255, 139, 66],
+        cloud: [223, 187, 163],
+        waterLight: [153, 163, 166],
+        waterMid: [129, 145, 153],
+        waterDark: [106, 126, 140],
+        sandTop: [202, 181, 158],
+        sandBottom: [189, 170, 151],
+        wetSand: [196, 165, 139],
+        foam: [200, 206, 205],
+        sunBody: [255, 234, 166],
+        sunRays: [233, 96, 52]
+    },
+    night: {
+        skyTop: [17, 34, 74],
+        skyMid: [35, 57, 103],
+        horizon: [84, 110, 153],
+        cloud: [138, 155, 190],
+        waterLight: [72, 115, 155],
+        waterMid: [51, 87, 127],
+        waterDark: [31, 56, 92],
+        sandTop: [180, 179, 191],
+        sandBottom: [150, 152, 170],
+        wetSand: [122, 127, 146],
+        foam: [181, 205, 226],
+        sunBody: [248, 243, 223],
+        sunRays: colorPalette.moonGlow,
+        boatHull: [79, 79, 101],
+        boatMast: [122, 126, 155]
+    }
 };
 
 // Extra dial stops keep warm light and afterglow distinct during the gradual transition.
@@ -936,66 +950,9 @@ function getActiveSceneColors() {
 
 function getSceneColors(mode) {
     if (twilightPalettes[mode]) {
-        return { ...getSceneColors('sunset'), ...twilightPalettes[mode] };
+        return { ...sceneColorsByMode.sunset, ...twilightPalettes[mode] };
     }
-
-    if (mode === 'night') {
-        return {
-            skyTop: colorPalette.nightTop,
-            skyMid: colorPalette.nightMid,
-            horizon: colorPalette.nightHorizon,
-            cloud: colorPalette.nightCloud,
-            waterLight: colorPalette.nightWaterLight,
-            waterMid: colorPalette.nightWaterMid,
-            waterDark: colorPalette.nightWaterDark,
-            sandTop: colorPalette.nightSandTop,
-            sandBottom: colorPalette.nightSandBottom,
-            wetSand: colorPalette.nightWetSand,
-            foam: colorPalette.nightFoam,
-            sunBody: colorPalette.moon,
-            sunRays: colorPalette.moonGlow,
-            boatHull: colorPalette.nightBoatHull,
-            boatMast: colorPalette.nightBoatMast
-        };
-    }
-
-    if (mode === 'sunset') {
-        return {
-            skyTop: colorPalette.sunsetTop,
-            skyMid: colorPalette.sunsetBottom,
-            horizon: colorPalette.sunsetHorizon,
-            cloud: colorPalette.sunsetCloud,
-            waterLight: colorPalette.sunsetWaterLight,
-            waterMid: colorPalette.sunsetWaterMid,
-            waterDark: colorPalette.sunsetWaterDark,
-            sandTop: colorPalette.sunsetSandTop,
-            sandBottom: colorPalette.sunsetSandBottom,
-            wetSand: colorPalette.sunsetWetSand,
-            foam: colorPalette.sunsetFoam,
-            sunBody: colorPalette.sunsetSun,
-            sunRays: colorPalette.sunsetSunRays,
-            boatHull: colorPalette.boatHull,
-            boatMast: colorPalette.boatMast
-        };
-    }
-
-    return {
-        skyTop: colorPalette.skyTop,
-        skyMid: colorPalette.skyMid,
-        horizon: colorPalette.horizon,
-        cloud: colorPalette.particle,
-        waterLight: colorPalette.waterLight,
-        waterMid: colorPalette.waterMid,
-        waterDark: colorPalette.waterDark,
-        sandTop: colorPalette.sandTop,
-        sandBottom: colorPalette.sandBottom,
-        wetSand: colorPalette.wetSand,
-        foam: colorPalette.foam,
-        sunBody: colorPalette.sun,
-        sunRays: colorPalette.sunRays,
-        boatHull: colorPalette.boatHull,
-        boatMast: colorPalette.boatMast
-    };
+    return sceneColorsByMode[mode] ?? daySceneColors;
 }
 
 function initializeNightStars() {
@@ -1968,7 +1925,7 @@ function drawMoon(opacity) {
     drawingContext.save();
     drawingContext.translate(moonConfig.x, moonConfig.y);
     drawingContext.globalAlpha *= opacity;
-    drawingContext.fillStyle = `rgb(${colorPalette.moon.join(',')})`;
+    drawingContext.fillStyle = `rgb(${sceneColorsByMode.night.sunBody.join(',')})`;
     drawingContext.shadowColor = `rgba(${colorPalette.moonGlow.join(',')}, ${moonConfig.glowOpacity})`;
     drawingContext.shadowBlur = moonConfig.glowBlur;
     drawingContext.fill(moonCrescentPath);
@@ -2234,9 +2191,9 @@ function drawSandTexture() {
 function updateAndDrawSandMarks() {
     const sandColor = getActiveSceneColors().sandBottom;
     // Keep each groove darker than the sand while its individual tint and fade remain intact.
-    const redShift = sandColor[0] - colorPalette.sandBottom[0];
-    const greenShift = sandColor[1] - colorPalette.sandBottom[1];
-    const blueShift = sandColor[2] - colorPalette.sandBottom[2];
+    const redShift = sandColor[0] - daySceneColors.sandBottom[0];
+    const greenShift = sandColor[1] - daySceneColors.sandBottom[1];
+    const blueShift = sandColor[2] - daySceneColors.sandBottom[2];
 
     for (let i = sandMarks.length - 1; i >= 0; i--) {
         const sandMark = sandMarks[i];
