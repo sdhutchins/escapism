@@ -94,6 +94,9 @@ const waterAtmosphereConfig = {
     hazeHeightRatio: 0.055,
     hazeOpacity: 0.14
 };
+const tideAppearance = {
+    shorelineFeather: 4
+};
 const moonConfig = {
     x: 120,
     y: 120,
@@ -1987,13 +1990,21 @@ function drawWaterHighlights() {
 function drawSand() {
     const horizonY = height * 0.65;
     const activeColors = getActiveSceneColors();
-    
+    const sandHeight = height - horizonY + 100;
+    const { sandTop, sandBottom } = activeColors;
+    const feather = tideAppearance.shorelineFeather;
+
     noStroke();
-    
-    fill(activeColors.sandTop[0], activeColors.sandTop[1], activeColors.sandTop[2]);
-    ellipse(width * 0.5, height - 50, width * 2, height - horizonY + 100);
-    
-    fill(activeColors.sandBottom[0], activeColors.sandBottom[1], activeColors.sandBottom[2]);
+
+    // Keep the same beach outline while letting the edge blend into the water behind it.
+    fill(sandTop[0], sandTop[1], sandTop[2], 70);
+    ellipse(width * 0.5, height - 50, width * 2, sandHeight);
+    fill(sandTop[0], sandTop[1], sandTop[2], 150);
+    ellipse(width * 0.5, height - 50, width * 2, sandHeight - feather);
+    fill(sandTop[0], sandTop[1], sandTop[2]);
+    ellipse(width * 0.5, height - 50, width * 2, sandHeight - feather * 2);
+
+    fill(sandBottom[0], sandBottom[1], sandBottom[2]);
     ellipse(width * 0.5, height - 30, width * 1.8, height - horizonY + 80);
 }
 
