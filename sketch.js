@@ -126,29 +126,15 @@ const cloudHitContext = document.createElement('canvas').getContext('2d');
 const cloudSprites = [];
 const cloudBlendSprites = [];
 const cloudControlConfig = {
-    styleCloudIndex: 1,
+    holdMilliseconds: 650,
     dragTolerance: 10,
     transitionSeconds: 0.16,
-    hintFadeSeconds: 0.12,
-    hintOpacity: 0.25,
-    focusOpacity: 0.8,
-    flipSeconds: 0.48
+    focusOpacity: 0.8
 };
 const cloudStyleState = { target: 0, blend: 0 };
-// Only the style cloud has a hover hint; keyboard focus remains visible on every cloud.
-const cloudHintState = {
-    pointerInside: false,
-    pointerX: 0,
-    pointerY: 0,
+const cloudFocusState = {
     focusedIndex: null,
-    amount: 0
-};
-const cloudFlipState = {
-    open: false,
-    progress: 0,
-    from: 0,
-    elapsed: 0,
-    focusToggle: false
+    styleFocused: false
 };
 const cloudGesture = {
     pointerId: null,
@@ -156,9 +142,11 @@ const cloudGesture = {
     startX: 0,
     startY: 0,
     cancelled: false,
+    holdTimer: null,
+    held: false,
     ignoreTouchEnd: false
 };
-let cloudControls = null;
+let cloudStyleControl = null;
 // State: the requested mood, its visible position, and one captured gesture.
 const timeDialState = {
     target: 0,
@@ -814,7 +802,6 @@ function updateAudioInterface() {
 function draw() {
     updateTimeDial();
     updateCloudStyle();
-    updateCloudFlip();
     drawBeachScene();
     drawNightStars();
     updateAndDrawShootingStars();
@@ -1120,66 +1107,31 @@ function createShootingStar(star) {
     });
 }
 
-// Every cloud makes rain; the second also flips over to reveal its style toggle.
+// A tap makes rain; holding any cloud changes the shape of every cloud.
 function initializeCloudControls(canvas) {
-    cloudControls = {
-        style: document.getElementById('cloud-style-control'),
-        panel: document.getElementById('cloud-style-panel'),
-        toggle: document.getElementById('cloud-style-toggle'),
-        canvas
-    };
+    cloudStyleControl = document.getElementById('cloud-style-control');
     // Native buttons expose the drawn features to keyboard and assistive technology users.
     for (const button of document.querySelectorAll('[data-cloud-index]')) {
         const index = Number(button.dataset.cloudIndex);
-        button.addEventListener('click', (event) => activateCloudFeature(index, event.detail === 0));
-        button.addEventListener('focus', () => { cloudHintState.focusedIndex = index; });
-        button.addEventListener('blur', () => { cloudHintState.focusedIndex = null; });
+        button.addEventListener('click', () => startRain(index));
+        button.addEventListener('focus', () => { cloudFocusState.focusedIndex = index; });
+        button.addEventListener('blur', () => { cloudFocusState.focusedIndex = null; });
     }
-    cloudControls.toggle.addEventListener('click', () => {
-        prepareDialSound();
-        playDialTick();
-        setCloudStyleValue(1 - cloudStyleState.target);
-    });
-    cloudControls.panel.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        setCloudPanelOpen(false);
-        cloudControls.style.focus({ preventScroll: true });
-    });
-    cloudControls.panel.addEventListener('focusout', (event) => {
-        if (event.relatedTarget && !cloudControls.panel.contains(event.relatedTarget)) setCloudPanelOpen(false);
-    });
-    document.addEventListener('pointerdown', (event) => {
-        if (!cloudFlipState.open || cloudControls.panel.contains(event.target)
-            || event.target === cloudControls.style) return;
-        if (event.target === canvas) {
-            const point = getCloudPointer(event, canvas);
-            if (checkCloudClick(point.x, point.y)?.index === cloudControlConfig.styleCloudIndex) return;
-        }
-        setCloudPanelOpen(false);
-    }, { capture: true });
+    cloudStyleControl.addEventListener('focus', () => { cloudFocusState.styleFocused = true; });
+    cloudStyleControl.addEventListener('blur', () => { cloudFocusState.styleFocused = false; });
+    cloudStyleControl.addEventListener('click', cycleCloudStyle);
     canvas.addEventListener('pointerdown', (event) => beginCloudGesture(event, canvas));
-    canvas.addEventListener('pointermove', (event) => {
-        if (event.pointerType !== 'touch') {
-            const point = getCloudPointer(event, canvas);
-            cloudHintState.pointerInside = true;
-            cloudHintState.pointerX = point.x;
-            cloudHintState.pointerY = point.y;
-        }
-        updateCloudGesture(event);
-    });
-    canvas.addEventListener('pointerleave', () => { cloudHintState.pointerInside = false; });
+    canvas.addEventListener('pointermove', updateCloudGesture);
     canvas.addEventListener('pointerup', finishCloudGesture);
     canvas.addEventListener('pointercancel', cancelCloudGesture);
+    canvas.addEventListener('contextmenu', (event) => {
+        if (cloudGesture.cloud) event.preventDefault();
+    });
     canvas.addEventListener('lostpointercapture', (event) => {
         if (event.pointerId === cloudGesture.pointerId) cancelCloudGesture();
     });
     for (const eventName of ['resize', 'blur']) {
-        window.addEventListener(eventName, () => {
-            cancelCloudGesture();
-            cloudHintState.pointerInside = false;
-            setCloudPanelOpen(false);
-        });
+        window.addEventListener(eventName, cancelCloudGesture);
     }
 }
 
@@ -1197,7 +1149,6 @@ function beginCloudGesture(event, canvas) {
     const cloud = checkCloudClick(point.x, point.y);
     if (!cloud || checkSunClick(point.x, point.y) || checkSailboatClick(point.x, point.y)) return;
     event.preventDefault();
-    if (cloud.index === cloudControlConfig.styleCloudIndex) prepareDialSound();
     // Pointer capture suppresses normal focus changes; leave the previous control without focusing the canvas.
     document.activeElement?.blur?.();
     canvas.setPointerCapture(event.pointerId);
@@ -1206,83 +1157,45 @@ function beginCloudGesture(event, canvas) {
     cloudGesture.startX = event.clientX;
     cloudGesture.startY = event.clientY;
     cloudGesture.cancelled = false;
+    cloudGesture.held = false;
+    cloudGesture.holdTimer = setTimeout(() => {
+        if (cloudGesture.cancelled || cloudGesture.pointerId === null) return;
+        // A successful hold changes every cloud once, without starting rain on release.
+        cloudGesture.held = true;
+        cycleCloudStyle();
+    }, cloudControlConfig.holdMilliseconds);
 }
 
 function updateCloudGesture(event) {
     if (event.pointerId !== cloudGesture.pointerId) return;
     const distance = Math.hypot(event.clientX - cloudGesture.startX, event.clientY - cloudGesture.startY);
-    if (distance > cloudControlConfig.dragTolerance) cloudGesture.cancelled = true;
+    if (distance > cloudControlConfig.dragTolerance) {
+        cloudGesture.cancelled = true;
+        clearTimeout(cloudGesture.holdTimer);
+    }
 }
 
 function finishCloudGesture(event) {
     if (event.pointerId !== cloudGesture.pointerId) return;
     const cloud = cloudGesture.cloud;
-    const point = getCloudPointer(event, cloudControls.canvas);
+    const point = getCloudPointer(event, event.currentTarget);
     const releasedCloud = checkCloudClick(point.x, point.y);
-    const shouldActivate = !cloudGesture.cancelled && releasedCloud?.index === cloud.index;
+    const shouldActivate = !cloudGesture.cancelled && !cloudGesture.held && releasedCloud?.index === cloud.index;
     cloudGesture.ignoreTouchEnd = event.pointerType !== 'mouse';
     cancelCloudGesture();
-    if (shouldActivate) activateCloudFeature(cloud.index);
+    if (shouldActivate) startRain(cloud.index);
 }
 
 function cancelCloudGesture() {
+    clearTimeout(cloudGesture.holdTimer);
+    cloudGesture.holdTimer = null;
     cloudGesture.pointerId = null;
     cloudGesture.cloud = null;
 }
 
-function activateCloudFeature(index, focusToggle = false) {
-    startRain(index);
-    if (index === cloudControlConfig.styleCloudIndex) {
-        prepareDialSound();
-        playDialTick();
-        setCloudPanelOpen(!cloudFlipState.open, focusToggle);
-    }
-}
-
-function setCloudStyleValue(value) {
-    cloudStyleState.target = Math.max(0, Math.min(cloudStyles.length - 1, Math.round(value)));
-    cloudControls.toggle.setAttribute('aria-checked', String(cloudStyleState.target === 1));
-}
-
-function setCloudPanelOpen(open, focusToggle = false) {
-    if (cloudFlipState.open === open) return;
-    cloudFlipState.open = open;
-    cloudFlipState.from = cloudFlipState.progress;
-    cloudFlipState.elapsed = 0;
-    cloudFlipState.focusToggle = open && focusToggle;
-    cloudControls.style.setAttribute('aria-expanded', String(open));
-    cloudControls.toggle.disabled = true;
-}
-
-function updateCloudFlip() {
-    const target = cloudFlipState.open ? 1 : 0;
-    if (cloudFlipState.progress === target) return;
-    cloudFlipState.elapsed += Math.min(deltaTime / 1000, 0.05);
-    const duration = cloudControlConfig.flipSeconds * Math.abs(target - cloudFlipState.from);
-    const progress = reducedMotionPreference.matches ? 1
-        : Math.min(1, cloudFlipState.elapsed / Math.max(0.001, duration));
-    const eased = progress * progress * (3 - 2 * progress);
-    cloudFlipState.progress = lerp(cloudFlipState.from, target, eased);
-    if (progress === 1) cloudFlipState.progress = target;
-}
-
-function getCloudFaceScale(index) {
-    return index === cloudControlConfig.styleCloudIndex ? Math.cos(Math.PI * cloudFlipState.progress) : 1;
-}
-
-function positionCloudPanel(cloud) {
-    const { panel, toggle, canvas } = cloudControls;
-    panel.hidden = cloudFlipState.progress <= 0.5;
-    if (panel.hidden) return;
-    const bounds = canvas.getBoundingClientRect();
-    panel.style.left = `${bounds.left + cloud.x * bounds.width / width}px`;
-    panel.style.top = `${bounds.top + cloud.y * bounds.height / height}px`;
-    panel.style.setProperty('--cloud-face-scale', String(Math.abs(getCloudFaceScale(cloud.index))));
-    toggle.disabled = !cloudFlipState.open || cloudFlipState.progress !== 1;
-    if (!toggle.disabled && cloudFlipState.focusToggle) {
-        if (document.activeElement === cloudControls.style) toggle.focus({ preventScroll: true });
-        cloudFlipState.focusToggle = false;
-    }
+function cycleCloudStyle() {
+    cloudStyleState.target = (cloudStyleState.target + 1) % cloudStyles.length;
+    cloudStyleControl.setAttribute('aria-pressed', String(cloudStyleState.target === 1));
 }
 
 function createCloudSilhouettePath(lobes) {
@@ -1394,31 +1307,17 @@ function drawClouds() {
         const sprite = cloudBlendSprites[cloud.index];
         drawingContext.save();
         drawingContext.translate(cloud.x, cloud.y);
-        drawingContext.scale(getCloudFaceScale(cloud.index), 1);
         drawingContext.drawImage(sprite.graphic.canvas, sprite.offsetX, sprite.offsetY);
         drawingContext.restore();
     }
     drawingContext.restore();
-    drawCloudFeatureHints(clouds);
-    positionCloudPanel(clouds[cloudControlConfig.styleCloudIndex]);
+    drawCloudFocus(clouds);
 }
 
-function drawCloudFeatureHints(clouds) {
-    const styleIndex = cloudControlConfig.styleCloudIndex;
-    const hovered = cloudHintState.pointerInside
-        ? checkCloudClick(cloudHintState.pointerX, cloudHintState.pointerY) : null;
-    const focused = cloudHintState.focusedIndex === styleIndex;
-    const visible = !cloudFlipState.open && cloudFlipState.progress === 0
-        && (hovered?.index === styleIndex || focused);
-    const amount = reducedMotionPreference.matches ? 1
-        : 1 - Math.exp(-Math.min(deltaTime / 1000, 0.05) / cloudControlConfig.hintFadeSeconds);
-    cloudHintState.amount += ((visible ? 1 : 0) - cloudHintState.amount) * amount;
-    if (cloudHintState.amount > 0.01 && cloudFlipState.progress === 0) {
-        drawCloudFeatureIcon(clouds[styleIndex], cloudHintState.amount, focused);
-    }
-    if (cloudHintState.focusedIndex !== null && !focused) {
-        // Rain-only clouds have no icon; tracing their edges provides a keyboard-only focus indicator.
-        const cloud = clouds[cloudHintState.focusedIndex];
+function drawCloudFocus(clouds) {
+    // Keyboard focus outlines the affected cloud, or all clouds for the shared style control.
+    for (const cloud of clouds) {
+        if (!cloudFocusState.styleFocused && cloudFocusState.focusedIndex !== cloud.index) continue;
         const context = drawingContext;
         context.save();
         context.translate(cloud.x, cloud.y);
@@ -1428,34 +1327,6 @@ function drawCloudFeatureHints(clouds) {
         context.stroke(cloudPaths[cloudStyleState.target]);
         context.restore();
     }
-}
-
-function drawCloudFeatureIcon(cloud, opacity, focused) {
-    const context = drawingContext;
-    context.save();
-    context.translate(cloud.x, cloud.y);
-    const strength = focused ? cloudControlConfig.focusOpacity : cloudControlConfig.hintOpacity;
-    context.strokeStyle = `rgba(45, 77, 88, ${opacity * strength})`;
-    context.lineWidth = 1.5;
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    if (focused) {
-        context.beginPath();
-        context.arc(0, 0, 13, 0, Math.PI * 2);
-        context.stroke();
-    }
-    context.beginPath();
-    context.arc(0, 0, 6, Math.PI, 0);
-    context.moveTo(3, -3);
-    context.lineTo(6, 0);
-    context.lineTo(8, -4);
-    context.moveTo(6, 0);
-    context.arc(0, 0, 6, 0, Math.PI);
-    context.moveTo(-3, 3);
-    context.lineTo(-6, 0);
-    context.lineTo(-8, 4);
-    context.stroke();
-    context.restore();
 }
 
 function getCloudPositions() {
@@ -1481,9 +1352,7 @@ function getCloudPositions() {
 function checkCloudClick(mx, my) {
     // Match painting order where cloud silhouettes overlap, especially on narrow screens.
     for (const cloud of getCloudPositions().reverse()) {
-        const faceScale = getCloudFaceScale(cloud.index);
-        if (Math.abs(faceScale) < 0.03) continue;
-        const x = (mx - cloud.x) / (cloud.size * faceScale);
+        const x = (mx - cloud.x) / cloud.size;
         const y = (my - cloud.y) / cloud.size;
         const containsPoint = cloudPaths.some((path, index) => {
             const weight = index === 0 ? 1 - cloudStyleState.blend : cloudStyleState.blend;
@@ -2222,7 +2091,7 @@ function createSandMark(startX, startY, endX, endY) {
 }
 
 function mousePressed(event) {
-    if (event?.target?.closest('.time-dial, .cloud-style-panel') || (event && event.button !== 0)) return;
+    if (event?.target?.closest('.time-dial') || (event && event.button !== 0)) return;
     if (cloudGesture.pointerId !== null) return;
     const clickedSailboat = checkSailboatClick(mouseX, mouseY);
     const clickedSun = checkSunClick(mouseX, mouseY);
@@ -2273,7 +2142,7 @@ function mouseReleased() {
 }
 
 function touchStarted(event) {
-    if (event?.target?.closest('.time-dial, .cloud-style-panel')) return true;
+    if (event?.target?.closest('.time-dial')) return true;
     if (cloudGesture.pointerId !== null) return false;
     const clickedSailboat = checkSailboatClick(mouseX, mouseY);
     const clickedSun = checkSunClick(mouseX, mouseY);
@@ -2306,7 +2175,7 @@ function touchStarted(event) {
 }
 
 function touchMoved(event) {
-    if (event?.target?.closest('.time-dial, .cloud-style-panel')) return true;
+    if (event?.target?.closest('.time-dial')) return true;
     if (cloudGesture.pointerId !== null) return false;
     if (isDragging) {
         const distance = dist(mouseX, mouseY, lastMouseX, lastMouseY);
@@ -2324,7 +2193,7 @@ function touchMoved(event) {
 }
 
 function touchEnded(event) {
-    if (event?.target?.closest('.time-dial, .cloud-style-panel')) return true;
+    if (event?.target?.closest('.time-dial')) return true;
     if (cloudGesture.ignoreTouchEnd) {
         cloudGesture.ignoreTouchEnd = false;
         isDragging = false;
