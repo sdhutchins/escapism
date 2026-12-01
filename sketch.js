@@ -88,6 +88,9 @@ const waterAtmosphereConfig = {
     ribbonOpacity: 0.18,
     ribbonSpacing: 12,
     ribbonFeather: [1.7, 1.1, 0.55],
+    highlightCount: 24,
+    highlightOpacity: 38,
+    highlightDrift: 7,
     hazeHeightRatio: 0.055,
     hazeOpacity: 0.14
 };
@@ -840,6 +843,7 @@ function draw() {
     drawClouds();
     drawWaves();
     drawHorizonHaze();
+    drawWaterHighlights();
     drawSunsetReflection();
     drawSailboat();
     updateAndDrawSharkFins();
@@ -1954,6 +1958,30 @@ function drawHorizonHaze() {
     drawingContext.fillStyle = haze;
     drawingContext.fillRect(0, surfaceY - hazeHalfHeight, width, hazeHalfHeight * 2);
     drawingContext.restore();
+}
+
+function drawWaterHighlights() {
+    const time = reducedMotionPreference.matches ? 0 : millis() * 0.0003;
+    const { foam } = getActiveSceneColors();
+    const { highlightCount, highlightOpacity, highlightDrift } = waterAtmosphereConfig;
+
+    noStroke();
+    for (let i = 0; i < highlightCount; i++) {
+        // Fixed, evenly scattered glints give the water depth without spawning particles.
+        const depth = lerp(0.16, 0.84, (i + 0.5) / highlightCount);
+        const phase = i * 2.4;
+        const across = ((i + 0.5) * 0.61803398875) % 1;
+        const x = width * across + sin(time + phase) * highlightDrift;
+        const { surfaceY, shorelineY } = getOpenWaterBounds(x);
+        // Short viewports can leave no exposed water at this position.
+        if (shorelineY <= surfaceY) continue;
+        const y = lerp(surfaceY, shorelineY, depth);
+        const shimmer = 0.65 + 0.35 * sin(time + phase);
+        const length = lerp(5, min(42, width * 0.055), depth);
+
+        fill(foam[0], foam[1], foam[2], highlightOpacity * shimmer);
+        ellipse(x, y, length * shimmer, lerp(0.7, 1.8, depth));
+    }
 }
 
 function drawSand() {
