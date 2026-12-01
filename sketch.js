@@ -19,6 +19,7 @@ const TIDE_PEAK_PORTION = 0.18;
 const MAX_SHOOTING_STARS = 6;
 const sharkFinConfig = {
     size: 26,
+    minimumSize: 4,
     speed: 36,
     maximumFins: 6,
     lifetimeSeconds: 45,
@@ -27,7 +28,9 @@ const sharkFinConfig = {
     bobAmplitude: 0.4,
     bobFrequency: 0.65,
     waterlineOffset: 8,
-    shorelineMargin: 3,
+    shorelineMargin: 26,
+    shorelineMarginRatio: 0.25,
+    maximumMarginRatio: 0.45,
     minimumWaterDepth: 8,
     offscreenMargin: 64,
     rimWidth: 0.7,
@@ -1510,10 +1513,23 @@ function getOpenWaterBounds(x) {
     return { surfaceY, shorelineY };
 }
 
+function getSharkSwimBounds(x) {
+    const { surfaceY, shorelineY } = getOpenWaterBounds(x);
+    const depth = Math.max(0, shorelineY - surfaceY);
+    const margin = Math.min(Math.max(sharkFinConfig.shorelineMargin,
+        depth * sharkFinConfig.shorelineMarginRatio), depth * sharkFinConfig.maximumMarginRatio);
+    const offshoreY = shorelineY - margin;
+    // Leave room above the waterline for the fin and below it for its reflection.
+    const maximumSize = Math.min(sharkFinConfig.size, offshoreY - surfaceY - 1,
+        (margin - 2) / sharkFinConfig.reflectionScale);
+    return { surfaceY, offshoreY, maximumSize };
+}
+
 function checkWaterClick(mx, my) {
     const water = getOpenWaterBounds(mx);
     return my >= water.surfaceY && my < water.shorelineY
-        && water.shorelineY - water.surfaceY > sharkFinConfig.minimumWaterDepth;
+        && water.shorelineY - water.surfaceY > sharkFinConfig.minimumWaterDepth
+        && getSharkSwimBounds(mx).maximumSize >= sharkFinConfig.minimumSize;
 }
 
 function checkSandClick(mx, my) {
@@ -1602,10 +1618,10 @@ function createSharkFinPaths() {
 }
 
 function createSharkFin(x, y) {
-    const water = getOpenWaterBounds(x);
-    const depth = water.shorelineY - water.surfaceY;
-    const size = Math.min(sharkFinConfig.size, Math.max(4, depth - 6));
-    const waterline = Math.min(water.shorelineY - sharkFinConfig.shorelineMargin,
+    const water = getSharkSwimBounds(x);
+    const size = water.maximumSize;
+    if (size < sharkFinConfig.minimumSize) return;
+    const waterline = Math.min(water.offshoreY,
         Math.max(water.surfaceY + size + 1, y + sharkFinConfig.waterlineOffset));
     const direction = x < width / 2 ? 1 : -1;
     if (sharkFins.length >= sharkFinConfig.maximumFins) sharkFins.shift();
@@ -1616,6 +1632,7 @@ function createSharkFin(x, y) {
         direction,
         speed: direction * sharkFinConfig.speed,
         size,
+        maximumSize: size,
         age: 0,
         phase: random(TWO_PI),
         wakeElapsed: 0
@@ -1634,14 +1651,16 @@ function updateAndDrawSharkFins() {
         const fin = sharkFins[index];
         fin.x += fin.speed * elapsedSeconds;
         fin.age += elapsedSeconds;
-        const water = getOpenWaterBounds(fin.x);
-        fin.y = Math.min(fin.baseY, water.shorelineY - sharkFinConfig.shorelineMargin)
-            + sin(fin.age * sharkFinConfig.bobFrequency + fin.phase) * sharkFinConfig.bobAmplitude;
+        const water = getSharkSwimBounds(fin.x);
+        fin.size = Math.min(fin.maximumSize, water.maximumSize);
         if (fin.x < -sharkFinConfig.offscreenMargin || fin.x > width + sharkFinConfig.offscreenMargin
-            || fin.age >= sharkFinConfig.lifetimeSeconds) {
+            || fin.age >= sharkFinConfig.lifetimeSeconds || fin.size < sharkFinConfig.minimumSize) {
             sharkFins.splice(index, 1);
             continue;
         }
+        const bob = sin(fin.age * sharkFinConfig.bobFrequency + fin.phase) * sharkFinConfig.bobAmplitude;
+        // Follow the offshore boundary as the shoreline curves beneath the swimming fin.
+        fin.y = constrain(fin.baseY + bob, water.surfaceY + fin.size + 1, water.offshoreY);
         drawSharkFin(fin);
         fin.wakeElapsed += elapsedSeconds;
         if (fin.wakeElapsed >= sharkFinConfig.wakeIntervalSeconds) {
@@ -2199,10 +2218,15 @@ function updateAndDrawFinRipples(elapsedSeconds) {
         ripple.y += elapsedSeconds * 0.7;
         ripple.width += sharkFinConfig.wakeSpread * elapsedSeconds;
         ripple.opacity -= sharkFinConfig.wakeFade * elapsedSeconds;
-        if (ripple.opacity <= 0 || ripple.age >= sharkFinConfig.wakeLifetimeSeconds) {
+        const wakeEndX = ripple.x - ripple.direction * ripple.width * 0.7;
+        const shallowestX = constrain(width / 2, Math.min(ripple.x, wakeEndX), Math.max(ripple.x, wakeEndX));
+        const water = getSharkSwimBounds(shallowestX);
+        if (ripple.opacity <= 0 || ripple.age >= sharkFinConfig.wakeLifetimeSeconds
+            || water.offshoreY - water.surfaceY < ripple.height * 2) {
             finRipples.splice(index, 1);
             continue;
         }
+        ripple.y = constrain(ripple.y, water.surfaceY + ripple.height, water.offshoreY - ripple.height);
         push();
         translate(ripple.x, ripple.y);
         scale(-ripple.direction, 1);
